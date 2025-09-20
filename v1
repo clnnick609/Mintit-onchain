@@ -1,0 +1,98 @@
+
+---
+
+## `contracts/MintitNFT.sol`
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.19;
+
+import "@openzeppelin/contracts/token/ERC721/ERC721.sol";
+import "@openzeppelin/contracts/access/Ownable.sol";
+import "@openzeppelin/contracts/utils/Strings.sol";
+import "@openzeppelin/contracts/token/common/ERC2981.sol";
+
+contract MintitNFT is ERC721, Ownable, ERC2981 {
+    using Strings for uint256;
+
+    string private baseURI;
+    string private _contractURI;
+    uint256 public totalSupply;
+    uint256 public immutable maxSupply;
+    address public minter;
+
+    event MinterUpdated(address indexed oldMinter, address indexed newMinter);
+
+    constructor(
+        string memory name_,
+        string memory symbol_,
+        string memory baseURI_,
+        string memory contractURI_,
+        uint256 maxSupply_,
+        address royaltyRecipient,
+        uint96 royaltyBps
+    ) ERC721(name_, symbol_) {
+        baseURI = baseURI_;
+        _contractURI = contractURI_;
+        maxSupply = maxSupply_;
+        if (royaltyRecipient != address(0)) {
+            _setDefaultRoyalty(royaltyRecipient, royaltyBps);
+        }
+    }
+
+    modifier onlyMinter() {
+        require(msg.sender == minter || msg.sender == owner(), "Not authorized");
+        _;
+    }
+
+    function setMinter(address newMinter) external onlyOwner {
+        emit MinterUpdated(minter, newMinter);
+        minter = newMinter;
+    }
+
+    function setBaseURI(string memory newBase) external onlyOwner {
+        baseURI = newBase;
+    }
+
+    function setContractURI(string memory newContractURI) external onlyOwner {
+        _contractURI = newContractURI;
+    }
+
+    function contractURI() public view returns (string memory) {
+        return _contractURI;
+    }
+
+    function mintTo(address to, uint256 qty) external onlyMinter {
+        require(totalSupply + qty <= maxSupply, "Exceeds max supply");
+        for (uint256 i = 0; i < qty; i++) {
+            uint256 tokenId = totalSupply + 1;
+            _safeMint(to, tokenId);
+            totalSupply++;
+        }
+    }
+
+    function ownerMint(address to, uint256 qty) external onlyOwner {
+        require(totalSupply + qty <= maxSupply, "Exceeds max supply");
+        for (uint256 i = 0; i < qty; i++) {
+            uint256 tokenId = totalSupply + 1;
+            _safeMint(to, tokenId);
+            totalSupply++;
+        }
+    }
+
+    function tokenURI(uint256 tokenId) public view override returns (string memory) {
+        require(_exists(tokenId), "Nonexistent token");
+        return string(abi.encodePacked(baseURI, tokenId.toString()));
+    }
+
+    function supportsInterface(bytes4 interfaceId) public view override(ERC721, ERC2981) returns (bool) {
+        return super.supportsInterface(interfaceId);
+    }
+
+    function setDefaultRoyalty(address receiver, uint96 feeNumerator) external onlyOwner {
+        _setDefaultRoyalty(receiver, feeNumerator);
+    }
+
+    function deleteDefaultRoyalty() external onlyOwner {
+        _deleteDefaultRoyalty();
+    }
+}
